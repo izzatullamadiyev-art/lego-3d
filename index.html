@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lego 3D Quruvchi — Bloklar Dunyosi</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; font-family: 'Inter', sans-serif;
+      background: linear-gradient(180deg, #dbeafe 0%, #eff6ff 55%, #f8fafc 100%);
+      user-select: none; touch-action: none;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .tool-btn.active {
+      background: #2563eb; color: #ffffff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    }
+    .brick-btn.active {
+      border-color: #2563eb; background: #eff6ff;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+    }
+    .color-dot.active {
+      transform: scale(1.18);
+      box-shadow: 0 0 0 2.5px #ffffff, 0 0 0 4.5px #1e293b;
+    }
+  </style>
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top Bar -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 to-amber-500 flex items-center justify-center text-white font-extrabold text-sm shadow-sm">
+        3D
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-extrabold text-slate-800 leading-tight">Lego Quruvchi</h1>
+        <p class="text-[11px] text-slate-500 font-medium leading-tight">
+          Bloklar: <span id="brick-count" class="text-blue-600 font-bold">0</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- Action Controls -->
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1 pointer-events-auto overflow-x-auto no-scrollbar">
+      <button id="btn-undo" title="Bekor qilish" class="p-2 rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition disabled:opacity-35" disabled>
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+      </button>
+      <button id="btn-redo" title="Qaytarish" class="p-2 rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition disabled:opacity-35" disabled>
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l6-6m0 0l-6-6m6 6H9a6 6 0 000 12h3"/></svg>
+      </button>
+      <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+      <button id="btn-templates" class="px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 active:scale-95 transition flex items-center gap-1.5">
+        <span>🏠</span><span class="hidden sm:inline">Namunalar</span>
+      </button>
+      <button id="btn-reset-cam" title="Kamerani tiklash" class="p-2 rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition">
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+      </button>
+      <button id="btn-sound" title="Ovoz" class="p-2 rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition">
+        <span id="sound-icon" class="text-sm sm:text-base">🔊</span>
+      </button>
+      <button id="btn-clear" title="Hammasini tozalash" class="p-2 rounded-xl text-red-600 hover:bg-red-50 active:scale-95 transition">
+        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Camera Hint Pill -->
+  <div id="hint-pill" class="fixed top-16 left-1/2 -translate-x-1/2 z-10 pointer-events-none transition-opacity duration-500">
+    <div class="bg-slate-900/70 text-white text-[11px] sm:text-xs font-medium px-3 py-1 rounded-full backdrop-blur-sm whitespace-nowrap">
+      👆 Bosib qoʻying • 🔄 Surib aylantiring • 🔍 Yaqinlashtiring
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+    <div id="toast-text" class="bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-full shadow-lg"></div>
+  </div>
+
+  <!-- Bottom Builder Dock -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2 pointer-events-none">
+    <!-- Mode & Rotate Row -->
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
+      <button data-mode="build" class="tool-btn active px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition">
+        <span>🧱</span><span>Qurish</span>
+      </button>
+      <button data-mode="paint" class="tool-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+        <span>🎨</span><span>Boʻyash</span>
+      </button>
+      <button data-mode="delete" class="tool-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+        <span>🗑️</span><span>Oʻchirish</span>
+      </button>
+      <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+      <button id="btn-rotate" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 active:scale-95 flex items-center gap-1 transition">
+        <span>↻</span><span>Burish (<span id="rot-label">0°</span>)</span>
+      </button>
+    </div>
+
+    <!-- Bricks & Colors Panel -->
+    <div class="glass-panel rounded-2xl p-2.5 w-full max-w-2xl flex flex-col gap-2 pointer-events-auto">
+      <!-- Brick Shapes -->
+      <div id="brick-palette" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+      <!-- Colors -->
+      <div id="color-palette" class="flex items-center justify-between sm:justify-start gap-2.5 overflow-x-auto no-scrollbar px-1.5 py-1.5 border-t border-slate-200/70"></div>
+    </div>
+  </footer>
+
+  <!-- Templates Modal -->
+  <div id="templates-modal" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-100">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-extrabold text-slate-800">Tayyor namunalar</h2>
+        <button id="btn-close-templates" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold">✕</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4">Biror namunani tanlang va uni xohlagancha oʻzgartiring yoki davom ettiring:</p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button data-template="house" class="template-choice p-3.5 rounded-2xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 text-left transition">
+          <div class="text-2xl mb-1">🏡</div>
+          <div class="font-bold text-sm text-slate-800">Shinam Uy</div>
+          <div class="text-[11px] text-slate-500">Qizil tomli Lego uy</div>
+        </button>
+        <button data-template="tower" class="template-choice p-3.5 rounded-2xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 text-left transition">
+          <div class="text-2xl mb-1">🏰</div>
+          <div class="font-bold text-sm text-slate-800">Qalʼa Minorasi</div>
+          <div class="text-[11px] text-slate-500">Baland rangli minora</div>
+        </button>
+        <button data-template="car" class="template-choice p-3.5 rounded-2xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 text-left transition">
+          <div class="text-2xl mb-1">🚗</div>
+          <div class="font-bold text-sm text-slate-800">Poyga Mashinasi</div>
+          <div class="text-[11px] text-slate-500">Sport Lego avtomobil</div>
+        </button>
+        <button data-template="empty" class="template-choice p-3.5 rounded-2xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 text-left transition">
+          <div class="text-2xl mb-1">🟩</div>
+          <div class="font-bold text-sm text-slate-800">Boʻsh Maydon</div>
+          <div class="text-[11px] text-slate-500">Noldan oʻzingiz quring</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Confirm Modal -->
+  <div id="clear-modal" class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-100">
+      <h2 class="text-lg font-extrabold text-slate-800 mb-1.5">Maydonni tozalaysizmi?</h2>
+      <p class="text-sm text-slate-500 mb-4">Barcha qurilgan Lego qismlari olib tashlanadi.</p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="btn-cancel-clear" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Bekor qilish</button>
+        <button id="btn-confirm-clear" class="px-4 py-2 rounded-xl text-sm font-bold bg-red-600 text-white hover:bg-red-700">Tozalash</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Constants & Data ---
+      const GRID_SIZE = 16; // 16x16 studs (-8 to +7)
+      const STUD_UNIT = 1.0;
+      const BRICK_HEIGHT = 1.2;
+
+      const BRICK_TYPES = [
+        { id: '1x1', name: '1×1', w: 1, d: 1, cyl: false },
+        { id: '1x2', name: '1×2', w: 1, d: 2, cyl: false },
+        { id: '2x2', name: '2×2', w: 2, d: 2, cyl: false },
+        { id: '1x4', name: '1×4', w: 1, d: 4, cyl: false },
+        { id: '2x4', name: '2×4', w: 2, d: 4, cyl: false },
+        { id: 'cyl', name: 'Silindr', w: 1, d: 1, cyl: true }
+      ];
+
+      const COLORS = [
+        { name: 'Qizil', hex: '#ef4444' },
+        { name: 'Koʻk', hex: '#2563eb' },
+        { name: 'Sariq', hex: '#facc15' },
+        { name: 'Yashil', hex: '#22c55e' },
+        { name: 'Toʻq sariq', hex: '#f97316' },
+        { name: 'Oq', hex: '#f8fafc' },
+        { name: 'Kulrang', hex: '#64748b' },
+        { name: 'Qora', hex: '#1e293b' },
+        { name: 'Jigarrang', hex: '#92400e' },
+        { name: 'Binafsha', hex: '#9333ea' }
+      ];
+
+      // --- App State ---
+      const state = {
+        mode: 'build', // 'build' | 'paint' | 'delete'
+        brickType: '2x4',
+        color: '#ef4444',
+        rotation: 0, // 0, 1, 2, 3 (x90 deg)
+        soundEnabled: true,
+        bricks: [], // { id, type, color, gx, gy, gz, rot }
+        undoStack: [],
+        redoStack: [],
+        nextId: 1
+      };
+
+      // --- Web Audio Synthesizer ---
+      let audioCtx = null;
+      function initAudio() {
+        if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playSound(type) {
+        if (!state.soundEnabled) return;
+        initAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'place') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(620, now + 0.06);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        } else if (type === 'delete') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.09);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.11);
+        } else if (type === 'rotate') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(480, now);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+          osc.start(now);
+          osc.stop(now + 0.05);
+        } else if (type === 'paint') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(660, now + 0.07);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        }
+      }
+
+      // --- Three.js Setup ---
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#dbeafe');
+      scene.fog = new THREE.Fog('#dbeafe', 35, 75);
+
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Lights
+      const hemiLight = new THREE.HemisphereLight('#ffffff', '#94a3b8', 0.72);
+      hemiLight.position.set(0, 30, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight('#ffffff', 0.85);
+      dirLight.position.set(16, 28, 18);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 70;
+      const d = 14;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      // Orbit Camera State
+      const camState = {
+        target: new THREE.Vector3(0, 1.5, 0),
+        theta: Math.PI / 4,
+        phi: Math.PI / 3.1,
+        radius: 22
+      };
+
+      function updateCamera() {
+        camState.phi = Math.max(0.18, Math.min(Math.PI / 2 - 0.04, camState.phi));
+        camState.radius = Math.max(7, Math.min(42, camState.radius));
+        const sinPhi = Math.sin(camState.phi);
+        camera.position.x = camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta);
+        camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+        camera.position.z = camState.target.z + camState.radius * sinPhi * Math.cos(camState.theta);
+        camera.lookAt(camState.target);
+      }
+      updateCamera();
+
+      // Baseplate
+      const baseGroup = new THREE.Group();
+      scene.add(baseGroup);
+
+      const baseGeo = new THREE.BoxGeometry(GRID_SIZE, 0.5, GRID_SIZE);
+      const baseMat = new THREE.MeshStandardMaterial({ color: '#4ade80', roughness: 0.45, metalness: 0.05 });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.y = -0.25;
+      baseMesh.receiveShadow = true;
+      baseMesh.userData = { isBaseplate: true };
+      baseGroup.add(baseMesh);
+
+      // Baseplate Studs (InstancedMesh for crisp performance)
+      const studGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.18, 16);
+      const studBaseMat = new THREE.MeshStandardMaterial({ color: '#4ade80', roughness: 0.4, metalness: 0.05 });
+      const baseStuds = new THREE.InstancedMesh(studGeo, studBaseMat, GRID_SIZE * GRID_SIZE);
+      baseStuds.receiveShadow = true;
+      const dummy = new THREE.Object3D();
+      let sIdx = 0;
+      for (let x = 0; x < GRID_SIZE; x++) {
+        for (let z = 0; z < GRID_SIZE; z++) {
+          dummy.position.set(x - GRID_SIZE / 2 + 0.5, 0.09, z - GRID_SIZE / 2 + 0.5);
+          dummy.updateMatrix();
+          baseStuds.setMatrixAt(sIdx++, dummy.matrix);
+        }
+      }
+      baseGroup.add(baseStuds);
+
+      // Subtle grid lines
+      const gridHelper = new THREE.GridHelper(GRID_SIZE, GRID_SIZE, '#16a34a', '#22c55e');
+      gridHelper.position.y = 0.01;
+      gridHelper.material.opacity = 0.28;
+      gridHelper.material.transparent = true;
+      baseGroup.add(gridHelper);
+
+      // Bricks Container
+      const bricksGroup = new THREE.Group();
+      scene.add(bricksGroup);
+      const brickMeshes = new Map(); // id -> THREE.Group
+
+      // Shared Geometry Cache for Studs
+      const sharedStudGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.18, 16);
+
+      function getDimensions(typeId, rot) {
+        const def = BRICK_TYPES.find(b => b.id === typeId) || BRICK_TYPES[0];
+        const oddRot = (rot % 2) === 1;
+        return {
+          w: oddRot ? def.d : def.w,
+          d: oddRot ? def.w : def.d,
+          cyl: def.cyl
+        };
+      }
+
+      function createBrickObject(typeId, colorHex, rot, isGhost = false) {
+        const { w, d, cyl } = getDimensions(typeId, rot);
+        const group = new THREE.Group();
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.25,
+          metalness: 0.06,
+          transparent: isGhost,
+          opacity: isGhost ? 0.52 : 1.0
+        });
+
+        let bodyMesh;
+        if (cyl) {
+          const bodyGeo = new THREE.CylinderGeometry(0.46, 0.46, BRICK_HEIGHT - 0.04, 24);
+          bodyMesh = new THREE.Mesh(bodyGeo, mat);
+        } else {
+          const bodyGeo = new THREE.BoxGeometry(w - 0.05, BRICK_HEIGHT - 0.04, d - 0.05);
+          bodyMesh = new THREE.Mesh(bodyGeo, mat);
+        }
+        bodyMesh.position.y = BRICK_HEIGHT / 2;
+        if (!isGhost) {
+          bodyMesh.castShadow = true;
+          bodyMesh.receiveShadow = true;
+        }
+        group.add(bodyMesh);
+
+        // Top Studs
+        for (let ix = 0; ix < w; ix++) {
+          for (let iz = 0; iz < d; iz++) {
+            const stud = new THREE.Mesh(sharedStudGeo, mat);
+            stud.position.set(
+              ix - (w - 1) / 2,
+              BRICK_HEIGHT + 0.07,
+              iz - (d - 1) / 2
+            );
+            if (!isGhost) {
+              stud.castShadow = true;
+              stud.receiveShadow = true;
+            }
+            group.add(stud);
+          }
+        }
+
+        return group;
+      }
+
+      function gridToWorld(gx, gy, gz, w, d) {
+        return {
+          x: gx - GRID_SIZE / 2 + w / 2,
+          y: gy * BRICK_HEIGHT,
+          z: gz - GRID_SIZE / 2 + d / 2
+        };
+      }
+
+      // Ghost Preview Mesh
+      let ghostGroup = null;
+      function rebuildGhost() {
+        if (ghostGroup) scene.remove(ghostGroup);
+        ghostGroup = createBrickObject(state.brickType, state.color, state.rotation, true);
+        ghostGroup.visible = false;
+        scene.add(ghostGroup);
+      }
+      rebuildGhost();
+
+      // --- Collision & Occupancy ---
+      function getOccupiedCells(excludeId = null) {
+        const occupied = new Set();
+        for (const b of state.bricks) {
+          if (b.id === excludeId) continue;
+          const { w, d } = getDimensions(b.type, b.rot);
+          for (let dx = 0; dx < w; dx++) {
+            for (let dz = 0; dz < d; dz++) {
+              occupied.add(`${b.gx + dx},${b.gy},${b.gz + dz}`);
+            }
+          }
+        }
+        return occupied;
+      }
+
+      function canPlaceAt(typeId, rot, gx, gy, gz) {
+        const { w, d } = getDimensions(typeId, rot);
+        if (gx < 0 || gz < 0 || gx + w > GRID_SIZE || gz + d > GRID_SIZE || gy < 0 || gy > 24) {
+          return false;
+        }
+        const occupied = getOccupiedCells();
+        for (let dx = 0; dx < w; dx++) {
+          for (let dz = 0; dz < d; dz++) {
+            if (occupied.has(`${gx + dx},${gy},${gz + dz}`)) return false;
+          }
+        }
+        return true;
+      }
+
+      // --- Brick CRUD & Sync ---
+      function renderAllBricks() {
+        while (bricksGroup.children.length > 0) {
+          bricksGroup.remove(bricksGroup.children[0]);
+        }
+        brickMeshes.clear();
+
+        for (const b of state.bricks) {
+          const obj = createBrickObject(b.type, b.color, b.rot, false);
+          const { w, d } = getDimensions(b.type, b.rot);
+          const pos = gridToWorld(b.gx, b.gy, b.gz, w, d);
+          obj.position.set(pos.x, pos.y, pos.z);
+          obj.userData = { brickId: b.id };
+          obj.traverse(child => {
+            if (child.isMesh) child.userData.brickId = b.id;
+          });
+          bricksGroup.add(obj);
+          brickMeshes.set(b.id, obj);
+        }
+
+        document.getElementById('brick-count').textContent = state.bricks.length;
+        document.getElementById('btn-undo').disabled = state.undoStack.length === 0;
+        document.getElementById('btn-redo').disabled = state.redoStack.length === 0;
+        saveToStorage();
+      }
+
+      function pushHistory() {
+        state.undoStack.push(JSON.stringify(state.bricks));
+        if (state.undoStack.length > 40) state.undoStack.shift();
+        state.redoStack = [];
+      }
+
+      function addBrick(type, color, gx, gy, gz, rot, recordHistory = true) {
+        if (!canPlaceAt(type, rot, gx, gy, gz)) return false;
+        if (recordHistory) pushHistory();
+        state.bricks.push({
+          id: state.nextId++,
+          type, color, gx, gy, gz, rot
+        });
+        renderAllBricks();
+        return true;
+      }
+
+      function removeBrick(id) {
+        const idx = state.bricks.findIndex(b => b.id === id);
+        if (idx === -1) return false;
+        pushHistory();
+        state.bricks.splice(idx, 1);
+        renderAllBricks();
+        return true;
+      }
+
+      function paintBrick(id, newColor) {
+        const b = state.bricks.find(item => item.id === id);
+        if (!b || b.color === newColor) return false;
+        pushHistory();
+        b.color = newColor;
+        renderAllBricks();
+        return true;
+      }
+
+      function undo() {
+        if (state.undoStack.length === 0) return;
+        state.redoStack.push(JSON.stringify(state.bricks));
+        state.bricks = JSON.parse(state.undoStack.pop());
+        renderAllBricks();
+        playSound('rotate');
+      }
+
+      function redo() {
+        if (state.redoStack.length === 0) return;
+        state.undoStack.push(JSON.stringify(state.bricks));
+        state.bricks = JSON.parse(state.redoStack.pop());
+        renderAllBricks();
+        playSound('rotate');
+      }
+
+      // --- Storage ---
+      const STORAGE_KEY = 'lego_3d_builder_save_v1';
+      function saveToStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            bricks: state.bricks,
+            nextId: state.nextId
+          }));
+        } catch (e) {}
+      }
+
+      function loadFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.bricks)) {
+            state.bricks = parsed.bricks;
+            state.nextId = parsed.nextId || (state.bricks.length + 1);
+            return true;
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      // --- Templates ---
+      function loadTemplate(name) {
+        pushHistory();
+        state.bricks = [];
+        state.nextId = 1;
+
+        const put = (type, color, gx, gy, gz, rot = 0) => {
+          state.bricks.push({ id: state.nextId++, type, color, gx, gy, gz, rot });
+        };
+
+        if (name === 'house') {
+          // Walls (White)
+          for (let y = 0; y < 3; y++) {
+            put('1x4', '#f8fafc', 5, y, 5, 1);
+            put('1x4', '#f8fafc', 5, y, 6, 0);
+            put('1x4', '#f8fafc', 9, y, 6, 0);
+            if (y < 2) {
+              put('1x1', '#f8fafc', 5, y, 10, 0);
+              put('1x2', '#92400e', 6, y, 10, 1);
+              put('1x2', '#f8fafc', 8, y, 10, 1);
+            } else {
+              put('1x4', '#f8fafc', 5, y, 10, 1);
+            }
+          }
+          // Red Roof
+          for (let x = 4; x <= 9; x += 2) {
+            put('2x4', '#ef4444', x, 3, 5, 0);
+            put('2x4', '#ef4444', x, 3, 9, 0);
+          }
+          put('2x4', '#dc2626', 6, 4, 6, 0);
+          put('2x2', '#facc15', 7, 5, 7, 0);
+          // Garden Tree
+          put('cyl', '#92400e', 12, 0, 11, 0);
+          put('cyl', '#92400e', 12, 1, 11, 0);
+          put('2x2', '#22c55e', 11, 2, 10, 0);
+          put('1x1', '#16a34a', 12, 3, 11, 0);
+        } else if (name === 'tower') {
+          const cols = ['#2563eb', '#facc15', '#ef4444', '#22c55e', '#9333ea'];
+          for (let y = 0; y < 6; y++) {
+            const c = cols[y % cols.length];
+            put('1x4', c, 6, y, 6, 1);
+            put('1x4', c, 6, y, 9, 1);
+            put('1x2', c, 6, y, 7, 0);
+            put('1x2', c, 9, y, 7, 0);
+          }
+          // Battlements
+          put('1x1', '#f8fafc', 6, 6, 6, 0);
+          put('1x1', '#f8fafc', 9, 6, 6, 0);
+          put('1x1', '#f8fafc', 6, 6, 9, 0);
+          put('1x1', '#f8fafc', 9, 6, 9, 0);
+        } else if (name === 'car') {
+          // Wheels
+          put('cyl', '#1e293b', 5, 0, 6, 0);
+          put('cyl', '#1e293b', 5, 0, 9, 0);
+          put('cyl', '#1e293b', 9, 0, 6, 0);
+          put('cyl', '#1e293b', 9, 0, 9, 0);
+          // Chassis
+          put('2x4', '#ef4444', 5, 1, 7, 1);
+          put('1x4', '#ef4444', 9, 1, 6, 0);
+          // Cabin
+          put('2x2', '#38bdf8', 7, 2, 7, 0);
+          put('1x2', '#facc15', 5, 2, 7, 0);
+        }
+        renderAllBricks();
+      }
+
+      // --- Raycasting & Placement ---
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+
+      function getPlacementFromPointer(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        const targets = [baseMesh, ...bricksGroup.children];
+        const hits = raycaster.intersectObjects(targets, true);
+        if (hits.length === 0) return null;
+
+        const hit = hits[0];
+        const hitBrickId = hit.object.userData && hit.object.userData.brickId;
+
+        if (state.mode === 'delete' || state.mode === 'paint') {
+          return hitBrickId ? { hitBrickId } : null;
+        }
+
+        // Build mode: compute snapped grid position
+        const normal = hit.face.normal.clone();
+        normal.transformDirection(hit.object.matrixWorld);
+        const point = hit.point.clone().addScaledVector(normal, 0.08);
+
+        const { w, d } = getDimensions(state.brickType, state.rotation);
+        const rawGx = point.x + GRID_SIZE / 2 - w / 2;
+        const rawGz = point.z + GRID_SIZE / 2 - d / 2;
+        const gx = Math.round(rawGx);
+        const gz = Math.round(rawGz);
+        const gy = Math.max(0, Math.floor(point.y / BRICK_HEIGHT));
+
+        return { gx, gy, gz, w, d };
+      }
+
+      function updateGhost(clientX, clientY) {
+        if (state.mode !== 'build') {
+          ghostGroup.visible = false;
+          return;
+        }
+        const res = getPlacementFromPointer(clientX, clientY);
+        if (!res || res.gx === undefined) {
+          ghostGroup.visible = false;
+          return;
+        }
+        const valid = canPlaceAt(state.brickType, state.rotation, res.gx, res.gy, res.gz);
+        const pos = gridToWorld(res.gx, res.gy, res.gz, res.w, res.d);
+        ghostGroup.position.set(pos.x, pos.y, pos.z);
+        ghostGroup.visible = true;
+        ghostGroup.traverse(c => {
+          if (c.isMesh) {
+            c.material.color.set(valid ? state.color : '#ef4444');
+            c.material.opacity = valid ? 0.52 : 0.35;
+          }
+        });
+      }
+
+      // --- Pointer & Multi-Touch Camera Controls ---
+      const activePointers = new Map();
+      let prevPinchDist = null;
+      let dragStart = null;
+      let isDragging = false;
+      let lastTapTime = 0;
+
+      const domEl = renderer.domElement;
+
+      domEl.addEventListener('pointerdown', (e) => {
+        initAudio();
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) {
+          dragStart = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY };
+          isDragging = false;
+        } else if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          isDragging = true;
+        }
+      });
+
+      domEl.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (prevPinchDist !== null) {
+            const delta = prevPinchDist - dist;
+            camState.radius += delta * 0.06;
+            updateCamera();
+          }
+          prevPinchDist = dist;
+          ghostGroup.visible = false;
+          return;
+        }
+
+        if (activePointers.size === 1 && dragStart) {
+          const dx = e.clientX - dragStart.lastX;
+          const dy = e.clientY - dragStart.lastY;
+          const totalDist = Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y);
+          if (totalDist > 6) isDragging = true;
+
+          if (isDragging) {
+            if (e.buttons === 2 || e.shiftKey) {
+              // Pan
+              const panSpeed = 0.025;
+              const right = new THREE.Vector3();
+              camera.getWorldDirection(right);
+              right.cross(camera.up).normalize();
+              camState.target.addScaledVector(right, -dx * panSpeed);
+              camState.target.y = Math.max(0, Math.min(15, camState.target.y + dy * panSpeed));
+            } else {
+              // Orbit 360°
+              camState.theta -= dx * 0.008;
+              camState.phi -= dy * 0.008;
+            }
+            updateCamera();
+            ghostGroup.visible = false;
+          }
+          dragStart.lastX = e.clientX;
+          dragStart.lastY = e.clientY;
+        } else {
+          updateGhost(e.clientX, e.clientY);
+        }
+      });
+
+      function handlePointerEnd(e) {
+        if (activePointers.size === 1 && !isDragging && dragStart) {
+          const now = Date.now();
+          if (now - lastTapTime > 80) {
+            lastTapTime = now;
+            const res = getPlacementFromPointer(e.clientX, e.clientY);
+            if (res) {
+              if (state.mode === 'build' && res.gx !== undefined) {
+                if (addBrick(state.brickType, state.color, res.gx, res.gy, res.gz, state.rotation)) {
+                  playSound('place');
+                }
+              } else if (state.mode === 'delete' && res.hitBrickId) {
+                if (removeBrick(res.hitBrickId)) playSound('delete');
+              } else if (state.mode === 'paint' && res.hitBrickId) {
+                if (paintBrick(res.hitBrickId, state.color)) playSound('paint');
+              }
+            }
+          }
+        }
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) prevPinchDist = null;
+        if (activePointers.size === 0) dragStart = null;
+      }
+
+      domEl.addEventListener('pointerup', handlePointerEnd);
+      domEl.addEventListener('pointercancel', handlePointerEnd);
+      domEl.addEventListener('contextmenu', e => e.preventDefault());
+
+      domEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camState.radius += e.deltaY * 0.015;
+        updateCamera();
+      }, { passive: false });
+
+      // --- UI Rendering ---
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-text').textContent = msg;
+        toast.classList.remove('opacity-0', 'translate-y-2');
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+        }, 2000);
+      }
+
+      function renderPalettes() {
+        const brickContainer = document.getElementById('brick-palette');
+        brickContainer.innerHTML = '';
+        BRICK_TYPES.forEach(b => {
+          const btn = document.createElement('button');
+          btn.className = `brick-btn shrink-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition ${state.brickType === b.id ? 'active' : ''}`;
+          btn.textContent = b.name;
+          btn.addEventListener('click', () => {
+            state.brickType = b.id;
+            state.mode = 'build';
+            updateModeButtons();
+            rebuildGhost();
+            renderPalettes();
+            playSound('rotate');
+          });
+          brickContainer.appendChild(btn);
+        });
+
+        const colorContainer = document.getElementById('color-palette');
+        colorContainer.innerHTML = '';
+        COLORS.forEach(c => {
+          const btn = document.createElement('button');
+          btn.title = c.name;
+          btn.className = `color-dot shrink-0 w-7 h-7 rounded-full border border-slate-300 transition ${state.color === c.hex ? 'active' : ''}`;
+          btn.style.backgroundColor = c.hex;
+          btn.addEventListener('click', () => {
+            state.color = c.hex;
+            rebuildGhost();
+            renderPalettes();
+            playSound('rotate');
+          });
+          colorContainer.appendChild(btn);
+        });
+      }
+
+      function updateModeButtons() {
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+          const active = btn.dataset.mode === state.mode;
+          btn.classList.toggle('active', active);
+          if (!active) {
+            btn.classList.add('text-slate-700');
+          } else {
+            btn.classList.remove('text-slate-700');
+          }
+        });
+        if (state.mode !== 'build') ghostGroup.visible = false;
+      }
+
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          updateModeButtons();
+          playSound('rotate');
+        });
+      });
+
+      function rotateBrick() {
+        state.rotation = (state.rotation + 1) % 4;
+        document.getElementById('rot-label').textContent = `${state.rotation * 90}°`;
+        rebuildGhost();
+        playSound('rotate');
+      }
+
+      document.getElementById('btn-rotate').addEventListener('click', rotateBrick);
+      document.getElementById('btn-undo').addEventListener('click', undo);
+      document.getElementById('btn-redo').addEventListener('click', redo);
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        camState.target.set(0, 1.5, 0);
+        camState.theta = Math.PI / 4;
+        camState.phi = Math.PI / 3.1;
+        camState.radius = 22;
+        updateCamera();
+        showToast('Kamera tiklandi');
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        document.getElementById('sound-icon').textContent = state.soundEnabled ? '🔊' : '🔇';
+        showToast(state.soundEnabled ? 'Ovoz yoqildi' : 'Ovoz oʻchirildi');
+      });
+
+      // Modals
+      const templatesModal = document.getElementById('templates-modal');
+      document.getElementById('btn-templates').addEventListener('click', () => {
+        templatesModal.classList.remove('hidden');
+        templatesModal.classList.add('flex');
+      });
+      document.getElementById('btn-close-templates').addEventListener('click', () => {
+        templatesModal.classList.add('hidden');
+        templatesModal.classList.remove('flex');
+      });
+      document.querySelectorAll('.template-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          loadTemplate(btn.dataset.template);
+          templatesModal.classList.add('hidden');
+          templatesModal.classList.remove('flex');
+          showToast('Namuna yuklandi!');
+          playSound('place');
+        });
+      });
+
+      const clearModal = document.getElementById('clear-modal');
+      document.getElementById('btn-clear').addEventListener('click', () => {
+        clearModal.classList.remove('hidden');
+        clearModal.classList.add('flex');
+      });
+      document.getElementById('btn-cancel-clear').addEventListener('click', () => {
+        clearModal.classList.add('hidden');
+        clearModal.classList.remove('flex');
+      });
+      document.getElementById('btn-confirm-clear').addEventListener('click', () => {
+        pushHistory();
+        state.bricks = [];
+        renderAllBricks();
+        clearModal.classList.add('hidden');
+        clearModal.classList.remove('flex');
+        playSound('delete');
+        showToast('Maydon tozalandi');
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'r' || e.key === 'R') rotateBrick();
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          e.shiftKey ? redo() : undo();
+        }
+      });
+
+      // Resize Handler
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Animation Loop
+      let animId = null;
+      function animate() {
+        animId = requestAnimationFrame(animate);
+        renderer.render(scene, camera);
+      }
+
+      // Initialize on Load
+      window.onload = () => {
+        renderPalettes();
+        if (!loadFromStorage() || state.bricks.length === 0) {
+          loadTemplate('house');
+          state.undoStack = [];
+        }
+        renderAllBricks();
+        setTimeout(() => {
+          const pill = document.getElementById('hint-pill');
+          if (pill) pill.classList.add('opacity-0');
+        }, 5500);
+        if (animId) cancelAnimationFrame(animId);
+        animate();
+      };
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
