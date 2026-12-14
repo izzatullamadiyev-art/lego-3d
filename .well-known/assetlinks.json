@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.izzatullamadiyev_art.twa",
+        "sha256_cert_fingerprints": ["93:81:9B:C4:E0:6F:7C:F0:7E:58:97:5E:1B:5A:DC:A7:BB:4A:57:97:9B:54:1C:5E:73:1E:D1:35:9A:90:00:10"]
+      }
+    }]
